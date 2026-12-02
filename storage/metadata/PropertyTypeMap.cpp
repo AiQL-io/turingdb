@@ -1,5 +1,7 @@
 #include "PropertyTypeMap.h"
 
+#include "TuringException.h"
+
 using namespace db;
 
 PropertyTypeMap::PropertyTypeMap() = default;
@@ -87,6 +89,11 @@ PropertyType PropertyTypeMap::getOrCreate(std::string_view name, ValueType value
     }
 
     const size_t count = _nameMap.size();
+    if (count >= PropertyTypeID::_max) {
+        throw TuringException(fmt::format(
+            "Attempted to create PropertyTypeID {}, which exceeds graph property key capacity.",
+            count));
+    }
     const PropertyTypeID nextID(static_cast<PropertyTypeID::Type>(count));
     const PropertyType pt(nextID, valueType);
     auto& pair = _container.emplace_back(pt, std::make_unique<std::string>(name));
