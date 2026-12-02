@@ -1465,6 +1465,10 @@ LogicalResult ScanNodesByPropertyValue::verify() {
         return emitOpError(storage::propertyScanLiteralKinds()) << literal.getType();
     }
 
+    if (getPrefix() && !isa<StringAttr>(literal)) {
+        return emitOpError("requires a string literal as the prefix, got ") << literal.getType();
+    }
+
     const std::optional<ArrayAttr> labels = getLabels();
     if (labels && labels->empty()) {
         return emitOpError("requires at least one label when labels are given");

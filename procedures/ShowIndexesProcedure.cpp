@@ -13,7 +13,10 @@
 #include "ProcedureState.h"
 #include "ProcedureTypeVector.h"
 
+#include "indexes/Index.h"
+#include "indexes/PropertyIndexSegment.h"
 #include "versioning/CommitBuilder.h"
+#include "versioning/CommitHistory.h"
 #include "versioning/Transaction.h"
 #include "versioning/VersionController.h"
 #include <string_view>
@@ -26,6 +29,20 @@ struct Data : public TypedProcedureData<ShowIndexesProcedure> {
     const Commit* _commit {nullptr};
     size_t _written {0};
 };
+
+// The rows the index holds: those of its segments, one per data part it covers.
+size_t indexedRowCount(const CommitHistory& history, const Index& index) {
+    size_t rows = 0;
+
+    for (const WeakArc<PropertyIndexSegment>& segment : history.indexSegments()) {
+        const bool serves = segment->getProperty() == index.property() && segment->isNodeSegment() == index.isNodeIndex();
+        if (serves) {
+            rows += segment->getRowCount();
+        }
+    }
+
+    return rows;
+}
 
 void writeChunk(Data* data, ProcedureState* procedure, size_t chunkSize) {
     auto* names = data->getReturnColumn<0>();
@@ -61,7 +78,7 @@ void writeChunk(Data* data, ProcedureState* procedure, size_t chunkSize) {
         }
 
         if (sizes) {
-            sizes->push_back(index->size());
+            sizes->push_back(indexedRowCount(history, *index));
         }
     }
 }

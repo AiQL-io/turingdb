@@ -11,6 +11,8 @@ namespace db {
 
 class GraphReader;
 class Graph;
+class DataPart;
+class PropertyIndexSegment;
 
 class GraphView {
 public:
@@ -46,6 +48,9 @@ public:
     [[nodiscard]] EdgeBranchingCache& branchingCache() const { return _data->branchingCache(); }
     [[nodiscard]] const CommitHistory& history() const { return _data->history(); }
     std::span<const WeakArc<Index>> indexes() const { return _data->indexes(); }
+
+    // The index segment of the part's node property, nullptr when no index covers the part.
+    [[nodiscard]] const PropertyIndexSegment* findNodeIndexSegment(const DataPart* part, PropertyTypeID property) const;
 
 private:
     friend GraphReader;

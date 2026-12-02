@@ -12,6 +12,7 @@
 #include "DumpConfig.h"
 
 #include "dump/TombstonesDumper.h"
+#include "dump/IndexesDumper.h"
 #include "dump/CommitMetaDataDumper.h"
 #include "versioning/Commit.h"
 #include "versioning/CommitJournal.h"
@@ -135,6 +136,22 @@ DumpResult<void> CommitDumper::dump(const Commit& commit,
 
         TombstonesDumper dumper(writerRes.value());
         if (auto res = dumper.dump(tombstones); !res) {
+            return res;
+        }
+    }
+
+    // Dumping index declarations
+    {
+        Profile profile("CommitDumper::dump <indexes>");
+        const fs::Path indexesFile = commitDir / "indexes";
+
+        auto writerRes = fs::FilePageWriter::open(indexesFile, DumpConfig::PAGE_SIZE);
+        if (!writerRes) {
+            return DumpError::result(DumpErrorType::CANNOT_OPEN_INDEXES, writerRes.error());
+        }
+
+        IndexesDumper dumper(writerRes.value());
+        if (auto res = dumper.dump(commit.history().validIndexes()); !res) {
             return res;
         }
     }

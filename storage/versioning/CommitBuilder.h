@@ -58,14 +58,9 @@ public:
 
     [[nodiscard]] DataPartBuilder& newBuilder();
 
-    template <SupportedType P>
-    [[nodiscard]] WeakArc<Index> newNodePropertyIndex(std::string_view indexName,
-                                                      PropertyTypeID ptID);
-
-
-    template <SupportedType P>
-    [[nodiscard]] WeakArc<Index> newEdgePropertyIndex(std::string_view indexName,
-                                                      PropertyTypeID ptID);
+    [[nodiscard]] WeakArc<Index> newPropertyIndex(std::string_view indexName,
+                                                  PropertyType property,
+                                                  bool isNodeIndex);
 
     void appendBuilder(std::unique_ptr<DataPartBuilder> builder);
 

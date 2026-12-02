@@ -4,6 +4,8 @@ add_call_v3_test(test_query_ir_scan_by_node_ids_v3 ScanByNodeIDsV3Test.cpp)
 
 add_call_v3_test(test_query_ir_scan_by_property_value_v3 ScanByPropertyValueV3Test.cpp)
 
+add_call_v3_test(test_query_ir_property_index_v3 PropertyIndexV3Test.cpp)
+
 add_call_v3_test(test_query_ir_self_referencing_pattern SelfReferencingPatternTest.cpp)
 
 # The literal kinds a property scan resolves, including the f64 pairing the analyzer keeps

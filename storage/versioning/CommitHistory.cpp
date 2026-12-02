@@ -13,10 +13,12 @@ void CommitHistory::newCommitHistoryFromPrevious(const CommitHistory& previous) 
     _allDataparts = previous._allDataparts;
     _commitDataparts = {};
     _validIndexes = previous._validIndexes;
+    _indexSegments = previous._indexSegments;
 }
 
-void CommitHistory::newMergeCommitHistory() {
+void CommitHistory::newMergeCommitHistory(const CommitHistory& previous) {
     _allDataparts = {};
     _commitDataparts = {};
-    _validIndexes = {};
+    _validIndexes = previous._validIndexes;
+    _indexSegments = {};
 }

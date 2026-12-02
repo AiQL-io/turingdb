@@ -10,7 +10,6 @@ add_turing_test(test_storage_datetime_component DateTimeComponentTest.cpp)
 add_turing_test(test_storage_duration_format DurationFormatTest.cpp)
 add_turing_test(test_storage_duration_component DurationComponentTest.cpp)
 add_turing_test(test_storage_mappropertycontainer MapPropertyContainerTest.cpp)
-add_turing_test(test_storage_property_hash_index_numeric_key PropertyHashIndexNumericKeyTest.cpp)
 
 # LocalMemory::clear() is the server's after-every-request reset: it must reclaim every
 # buffer a query writes into.
@@ -29,6 +28,7 @@ add_turing_test(test_storage_labelsetmap LabelSetMapTest.cpp)
 add_turing_test(test_storage_labelmap LabelMapTest.cpp)
 add_turing_test(test_storage_edgetypemap EdgeTypeMapTest.cpp)
 add_turing_test(test_storage_propertytypemap PropertyTypeMapTest.cpp)
+add_turing_test(test_storage_property_index_segment PropertyIndexSegmentTest.cpp)
 add_turing_test(test_storage_dataframe DataframeTest.cpp)
 add_turing_test(test_storage_edgecontainer EdgeContainerTest.cpp)
 add_turing_test(test_storage_comparator ComparatorTest.cpp)

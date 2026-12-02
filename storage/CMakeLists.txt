@@ -108,12 +108,13 @@ set(storage_sources
         indexes/StringIndex.cpp
         indexers/StringPropertyIndexer.cpp
 
+        indexes/Index.cpp
         indexes/IndexManager.cpp
+        indexes/PropertyIndexSegment.cpp
 
         properties/PropertyContainer.cpp
         properties/PropertyManager.cpp
 
-        indexes/PropertyHashIndex.cpp
 
         writers/DataPartBuilder.cpp
         writers/GraphWriter.cpp
@@ -182,6 +183,8 @@ set(storage_sources
         dump/CommitJournalDumper.cpp
         dump/CommitJournalLoader.cpp
         dump/CommitMetaDataDumper.cpp
+        dump/IndexesDumper.cpp
+        dump/IndexesLoader.cpp
         dump/TombstonesDumper.cpp
         dump/TombstonesLoader.cpp
       )

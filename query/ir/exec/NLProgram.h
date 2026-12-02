@@ -31,6 +31,7 @@
 #include "iterators/ChunkConfig.h"
 #include "iterators/PathDistanceIndex.h"
 #include "iterators/PathExplorationDir.h"
+#include "iterators/PropertyValueMatch.h"
 #include "iterators/PathTargetIndex.h"
 #include "list/ListBuffer.h"
 #include "list/ListView.h"
@@ -428,14 +429,16 @@ public:
                                   const Literal& literal,
                                   const LabelSet& labelset,
                                   bool byLabel,
-                                  bool matchable)
+                                  bool matchable,
+                                  PropertyValueMatch match)
         : NLScanLoopData(nodeIDs),
         _propertyTypeID(propertyTypeID),
         _valueType(valueType),
         _literal(literal),
         _labelset(labelset),
         _byLabel(byLabel),
-        _matchable(matchable)
+        _matchable(matchable),
+        _match(match)
     {
     }
 
@@ -445,6 +448,7 @@ public:
     bool isMatchable() const { return _matchable; }
     const LabelSet& getLabelSet() const { return _labelset; }
     bool isByLabel() const { return _byLabel; }
+    PropertyValueMatch getMatch() const { return _match; }
 
 private:
     PropertyTypeID _propertyTypeID {};
@@ -453,6 +457,7 @@ private:
     LabelSet _labelset;
     bool _byLabel {false};
     bool _matchable {false};
+    PropertyValueMatch _match {PropertyValueMatch::Equal};
 };
 
 // The literal-list sibling of NLConstScanLoopData: streams a fixed ListView one chunk

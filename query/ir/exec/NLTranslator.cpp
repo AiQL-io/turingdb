@@ -778,6 +778,7 @@ void NLTranslator::translateBlock(mlir::Block& block, NLStmtContainer* body) {
             IteratorConfig config {IteratorKind::ScanNodesByPropertyValue, {}, {}};
             config._property = scanByValue.getProperty();
             config._propertyValue = scanByValue.getValue();
+            config._propertyPrefix = scanByValue.getPrefix();
             if (const std::optional<mlir::ArrayAttr> labels = scanByValue.getLabels()) {
                 resolveLabelNames(*labels, config._labels);
             }
@@ -1407,13 +1408,16 @@ void NLTranslator::translateScanByPropertyValueLoop(const IteratorConfig& config
         matchable = resolvePropertyScanLiteral(valueType, config._propertyValue, literal);
     }
 
+    const PropertyValueMatch match = config._propertyPrefix ? PropertyValueMatch::Prefix : PropertyValueMatch::Equal;
+
     NLScanByPropertyValueLoopData* loopData = _program->allocFunctionData<NLScanByPropertyValueLoopData>(nodeIDs,
                                                                                                          propertyTypeID,
                                                                                                          valueType,
                                                                                                          literal,
                                                                                                          labelset,
                                                                                                          byLabel,
-                                                                                                         matchable);
+                                                                                                         matchable,
+                                                                                                         match);
     loopData->setLimit(limit);
 
     body->emplaceStmt(&NLExecutor::runScanNodesByPropertyValueLoop, loopData);

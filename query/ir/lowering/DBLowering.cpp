@@ -1674,7 +1674,8 @@ void DBLowering::lowerScanNodesByPropertyValue(mlir::db::ScanNodesByPropertyValu
     nl::ScanNodesByPropertyValue nodes = _builder.create<nl::ScanNodesByPropertyValue>(_builder.getUnknownLoc(),
                                                                                        scanNodesByPropertyValue.getPropertyAttr(),
                                                                                        scanNodesByPropertyValue.getValue(),
-                                                                                       scanNodesByPropertyValue.getLabelsAttr());
+                                                                                       scanNodesByPropertyValue.getLabelsAttr(),
+                                                                                       scanNodesByPropertyValue.getPrefixAttr());
     buildLoopForSource(nodes.getResult(), scanNodesByPropertyValue.getOperation());
 }
 

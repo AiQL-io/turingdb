@@ -91,9 +91,10 @@ def ScanNodesByPropertyValue : NLOp<"scan_nodes_by_property_value", [Pure, Infer
     absent from the schema is carried by no node, so the loop yields no chunk.
     Filtering by value narrows only the rows, never their shape, so - like
     nl.scan_nodes - the result is always !nl.iter<!nl.chunk<!storage.node_id>>
-    and is inferred, not spelled out.
+    and is inferred, not spelled out. With `prefix`, the property starts with
+    the string literal instead of holding it, as on the db op.
   }];
-  let arguments = (ins StrAttr:$property, TypedAttrInterface:$value, OptionalAttr<LabelRefArrayAttr>:$labels);
+  let arguments = (ins StrAttr:$property, TypedAttrInterface:$value, OptionalAttr<LabelRefArrayAttr>:$labels, UnitAttr:$prefix);
   let results   = (outs NLIterator:$result);
   let hasVerifier = 1;
   let assemblyFormat = "`(` $property `,` $value (`,` $labels^)? `)` attr-dict";

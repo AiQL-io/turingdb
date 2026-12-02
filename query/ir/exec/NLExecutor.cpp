@@ -6497,10 +6497,19 @@ void NLExecutor::runScanNodesByPropertyValueLoopAs(NLExecutionContext* context, 
     const typename T::Primitive value = propertyScanLiteralAs<T>(loopData->getLiteral());
     const LabelSetHandle labelset = loopData->isByLabel() ? LabelSetHandle(loopData->getLabelSet()) : LabelSetHandle();
 
-    NLPropertyValueScan<T> graphNodes(context, nodeIDs, loopData->getPropertyTypeID(), value, labelset);
+    const PropertyValueMatch match = loopData->getMatch();
+    NLPropertyValueScan<T> graphNodes(context, nodeIDs, loopData->getPropertyTypeID(), value, labelset, match);
 
     NLPendingNodeScan pendingNodes(context, nodeIDs);
-    pendingNodes.setProperty(loopData->getPropertyTypeID(), pendingValueOf<T>(value));
+    if constexpr (std::is_same_v<T, types::String>) {
+        if (match == PropertyValueMatch::Prefix) {
+            pendingNodes.setPropertyPrefix(loopData->getPropertyTypeID(), value);
+        } else {
+            pendingNodes.setProperty(loopData->getPropertyTypeID(), pendingValueOf<T>(value));
+        }
+    } else {
+        pendingNodes.setProperty(loopData->getPropertyTypeID(), pendingValueOf<T>(value));
+    }
 
     if (loopData->isByLabel()) {
         pendingNodes.setLabelSet(loopData->getLabelSet());

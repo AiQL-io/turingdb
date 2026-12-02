@@ -34,5 +34,6 @@ struct DBPassContext {
 std::unique_ptr<Pass> createFuseScanEdgesByEndpointLabel(const DBPassContext* context);
 std::unique_ptr<Pass> createFuseHashJoin(const DBPassContext* context);
 std::unique_ptr<Pass> createCountFromMetadata(const DBPassContext* context);
+std::unique_ptr<Pass> createFuseScanByPropertyValue(const DBPassContext* context);
 
 }

@@ -32,6 +32,11 @@ void NLPendingNodeScan::setProperty(PropertyTypeID propertyType,
     _value.emplace(value);
 }
 
+void NLPendingNodeScan::setPropertyPrefix(PropertyTypeID propertyType, std::string_view prefix) {
+    _propertyType = propertyType;
+    _prefix.emplace(prefix);
+}
+
 void NLPendingNodeScan::fill(size_t maxCount) {
     _nodeIDs->clear();
 
@@ -60,14 +65,22 @@ bool NLPendingNodeScan::matches(const CommitWriteBuffer::PendingNode& node) cons
         return false;
     }
 
-    if (!_value) {
+    if (!_value && !_prefix) {
         return true;
     }
 
     for (const CommitWriteBuffer::UntypedProperty& property : node.properties) {
-        const bool isTheProperty = property.propertyID == _propertyType;
-        if (isTheProperty && property.value == *_value) {
+        if (property.propertyID != _propertyType) {
+            continue;
+        }
+
+        if (_value && property.value == *_value) {
             return true;
+        } else if (_prefix) {
+            const std::optional<std::string>* held = std::get_if<std::optional<std::string>>(&property.value);
+            if (held && held->has_value() && (*held)->starts_with(*_prefix)) {
+                return true;
+            }
         }
     }
 

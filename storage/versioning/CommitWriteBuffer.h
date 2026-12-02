@@ -291,7 +291,6 @@ public:
 
     void rebase();
 
-    void rebaseIndexes(Commit::CommitSpan commitsSinceBranch);
 
 private:
     EntityIDRebaser* _idRebaser {nullptr};
