@@ -647,22 +647,17 @@ void NLSystemExecutor::runCreatePropertyIndex(NLExecutionContext* context, NLFun
         throw IRException(fmt::format("Property {} to index does not exist.", propertyName));
     }
 
+    if (!Index::isIndexable(propertyType->_valueType)) {
+        throw IRException(fmt::format("Property {} has type {}, which cannot be indexed: "
+                                      "only Int64, UInt64, Double, String and Bool properties can.",
+                                      propertyName,
+                                      ValueTypeName::value(propertyType->_valueType)));
+    }
+
     const std::string_view indexName = command->getIndexName();
-    const PropertyTypeID propertyID = propertyType->_id;
     const bool isNodeIndex = command->getEntity() == NLIndexedEntity::Node;
 
-    WeakArc<Index> newIndex {};
-
-    const auto createIndex = [&]<SupportedType T>() {
-        newIndex = isNodeIndex ? commitBuilder.newNodePropertyIndex<T>(indexName, propertyID)
-                               : commitBuilder.newEdgePropertyIndex<T>(indexName, propertyID);
-    };
-
-    PropertyTypeDispatcher {propertyType->_valueType}.execute(createIndex);
-
-    bioassert(newIndex, "Failed to create new index.");
-
-    newIndex->init(view);
+    const WeakArc<Index> newIndex = commitBuilder.newPropertyIndex(indexName, *propertyType, isNodeIndex);
 
     commitBuilder.writeBuffer().addPendingIndex(newIndex);
 }

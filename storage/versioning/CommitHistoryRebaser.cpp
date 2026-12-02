@@ -32,6 +32,7 @@ void CommitHistoryRebaser::rebase(const MetadataRebaser& metadataRebaser,
               newDataparts.begin() + prevHistory._allDataparts.size());
 
     _history._allDataparts = std::move(newDataparts);
+    _history._indexSegments = prevHistory._indexSegments;
     _history._commitDataparts = {
         _history._allDataparts.data() + _history._allDataparts.size() - commitDatapartCount,
         commitDatapartCount,
@@ -75,56 +76,17 @@ void CommitHistoryRebaser::rebase(const MetadataRebaser& metadataRebaser,
 }
 
 void CommitHistoryRebaser::addValidIndexes(const CommitHistory& prevHistory,
-                                           Commit::CommitSpan commitsSinceBranch,
                                            const CommitWriteBuffer::DroppedIndexes& droppedIndexes) {
     std::vector<WeakArc<Index>>& incomingIndexes = _history._validIndexes;
 
-    // Combine the indexes on the change under rebase with the indexes on main
-    const CommitHistory::IndexSpan newHeadIndexes = prevHistory.validIndexes();
-    for (const WeakArc<Index>& newHeadIndex : newHeadIndexes) {
-        const auto findIt = std::ranges::find(incomingIndexes, newHeadIndex);
-        const bool alreadyTracked = findIt != end(incomingIndexes);
+    for (const WeakArc<Index>& newHeadIndex : prevHistory.validIndexes()) {
+        const bool alreadyTracked = std::ranges::find(incomingIndexes, newHeadIndex) != incomingIndexes.end();
+        const bool dropped = std::ranges::find(droppedIndexes, newHeadIndex) != droppedIndexes.end();
 
-        if (alreadyTracked) {
-            continue;
+        if (!alreadyTracked && !dropped) {
+            incomingIndexes.push_back(newHeadIndex);
         }
-
-        const auto droppedIt = std::ranges::find(droppedIndexes, newHeadIndex);
-        const bool dropped = droppedIt == std::end(droppedIndexes);
-
-        if (dropped) {
-            continue;
-        }
-
-        incomingIndexes.push_back(newHeadIndex);
     }
-
-    // Find all the properties that are now invalid due to property updates
-    WriteSet<PropertyTypeID> modifiedNodeProperties;
-    WriteSet<PropertyTypeID> modifiedEdgeProperties;
-    for (const auto& commit : commitsSinceBranch) {
-        const CommitHistory& pastHistory = commit->history();
-        const CommitJournal& pastJournal = pastHistory.journal();
-
-        const WriteSet<PropertyTypeID>& pastNodeProps = pastJournal.nodePropertyWriteSet();
-        const WriteSet<PropertyTypeID>& pastEdgeProps = pastJournal.edgePropertyWriteSet();
-
-        WriteSet<PropertyTypeID>::setUnion(modifiedNodeProperties, pastNodeProps);
-        WriteSet<PropertyTypeID>::setUnion(modifiedEdgeProperties, pastEdgeProps);
-    }
-
-    const auto invalidatedIndex = [&](const WeakArc<Index>& index){
-        const bool isNode = index->isNodeIndex();
-        const PropertyTypeID indexedProp = index->property();
-
-        const WriteSet<PropertyTypeID>& invalidSet =
-            isNode ? modifiedNodeProperties : modifiedEdgeProperties;
-
-        return invalidSet.contains(indexedProp);
-    };
-
-    // Remove indexes that are now invalid
-    std::erase_if(incomingIndexes, invalidatedIndex);
 }
 
 void CommitHistoryRebaser::removeCreatedDataParts() {

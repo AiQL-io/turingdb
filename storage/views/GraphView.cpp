@@ -3,6 +3,7 @@
 #include <type_traits>
 
 #include "reader/GraphReader.h"
+#include "indexes/PropertyIndexSegment.h"
 
 using namespace db;
 
@@ -41,4 +42,17 @@ namespace db {
 template bool GraphView::isDeleted<NodeID>(NodeID id) const;
 template bool GraphView::isDeleted<EdgeID>(EdgeID id) const;
 
+}
+
+const PropertyIndexSegment* GraphView::findNodeIndexSegment(const DataPart* part, PropertyTypeID property) const {
+    for (const WeakArc<PropertyIndexSegment>& segment : _data->history().indexSegments()) {
+        const bool covers = segment->isNodeSegment()
+                         && segment->getPart() == part
+                         && segment->getProperty() == property;
+        if (covers) {
+            return segment.get();
+        }
+    }
+
+    return nullptr;
 }

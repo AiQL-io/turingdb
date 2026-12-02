@@ -16,14 +16,27 @@ namespace {
 // A value the change wrote is held as whatever type the row's own column carried, so it is
 // converted to the type the schema holds the property as - which is what a fetch of it does
 template <SupportedType T>
-bool holdsValue(const CommitWriteBuffer::SupportedTypeVariant& written, const typename T::Primitive& value) {
+bool holdsValue(const CommitWriteBuffer::SupportedTypeVariant& written,
+                const typename T::Primitive& value,
+                PropertyValueMatch match) {
     using Primitive = typename T::Primitive;
 
-    const auto isValue = [&value](const auto& held) {
+    const auto isValue = [&value, match](const auto& held) {
         using Inner = typename std::decay_t<decltype(held)>::value_type;
 
         if constexpr (std::is_convertible_v<const Inner&, Primitive>) {
-            return held.has_value() && Primitive(*held) == value;
+            if (!held.has_value()) {
+                return false;
+            }
+
+            const Primitive stored = Primitive(*held);
+            if constexpr (std::same_as<T, types::String>) {
+                if (match == PropertyValueMatch::Prefix) {
+                    return stored.starts_with(value);
+                }
+            }
+
+            return stored == value;
         } else {
             return false;
         }
@@ -39,8 +52,9 @@ NLPropertyValueScan<T>::NLPropertyValueScan(NLExecutionContext* context,
                                             ColumnNodeIDs* nodeIDs,
                                             PropertyTypeID propertyType,
                                             const Primitive& value,
-                                            const LabelSetHandle& labelset)
-    : _graphNodes(*context->getView(), propertyType, value, labelset),
+                                            const LabelSetHandle& labelset,
+                                            PropertyValueMatch match)
+    : _graphNodes(*context->getView(), propertyType, value, labelset, match),
     _nodeIDs(nodeIDs)
 {
     _graphNodes.setNodeIDs(nodeIDs);
@@ -56,7 +70,7 @@ NLPropertyValueScan<T>::NLPropertyValueScan(NLExecutionContext* context,
             continue;
         }
 
-        const bool holds = holdsValue<T>(property.value, value);
+        const bool holds = holdsValue<T>(property.value, value, match);
         _updatedNodes[update._idToUpdate.getValue()] = holds ? UpdatedNode::HoldsValue : UpdatedNode::LostValue;
     }
 

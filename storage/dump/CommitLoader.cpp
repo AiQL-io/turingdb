@@ -13,6 +13,7 @@
 #include "Graph.h"
 #include "Path.h"
 #include "dump/TombstonesLoader.h"
+#include "dump/IndexesLoader.h"
 #include "versioning/Commit.h"
 #include "versioning/CommitHash.h"
 #include "versioning/CommitHistoryBuilder.h"
@@ -120,6 +121,36 @@ DumpResult<void> CommitLoader::loadData(const fs::Path& commitDir,
 
         historyBuilder.setCommitDatapartCount(numCommitDataParts);
     }
+
+    // Reading index declarations, absent from graphs dumped before indexes were kept
+    const fs::Path indexesFile = commitDir / "indexes";
+    if (indexesFile.exists()) {
+        auto readerRes = fs::FilePageReader::open(indexesFile, DumpConfig::PAGE_SIZE);
+        if (!readerRes) {
+            return DumpError::result(DumpErrorType::CANNOT_OPEN_INDEXES, readerRes.error());
+        }
+
+        std::vector<IndexDeclaration> declarations;
+        IndexesLoader loader(readerRes.value());
+        if (auto res = loader.load(declarations); !res) {
+            return res.get_unexpected();
+        }
+
+        for (const IndexDeclaration& declaration : declarations) {
+            historyBuilder.addValidIndex(controller->loadPropertyIndex(declaration._name,
+                                                                       declaration._property,
+                                                                       declaration._isNodeIndex));
+        }
+    }
+
+    CommitHistory& history = commit->_data->_history;
+    const Commit* previous = commit->getPreviousCommit();
+    if (previous && previous->hasData()) {
+        const CommitHistory::IndexSegmentSpan previousSegments = previous->history().indexSegments();
+        history._indexSegments.assign(previousSegments.begin(), previousSegments.end());
+    }
+
+    controller->indexDataParts(history);
 
     return  {};
 }

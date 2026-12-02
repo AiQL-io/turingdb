@@ -61,8 +61,8 @@ VersionController::~VersionController() {
     _commits.clear();
     _dataManager.reset();
     _partMap.clear(); // Delete all WeakArc<DataPart> before deleting @ref _partManager
+    _indexManager.clear();
     _partManager.reset();
-    // @ref ~IndexManager() calls reset() on its arc manager
 }
 
 void VersionController::createFirstCommit() {
@@ -492,39 +492,18 @@ DumpResult<void> VersionController::loadCommit(CommitHash hash,
     return {};
 }
 
-
-template <SupportedType P>
-WeakArc<Index> VersionController::createNodePropertyIndex(std::string_view indexName,
-                                                          PropertyTypeID ptID) {
-    return _indexManager.createNodeIndex<P>(indexName, ptID);
+WeakArc<Index> VersionController::createPropertyIndex(std::string_view indexName,
+                                                      PropertyType property,
+                                                      bool isNodeIndex) {
+    return _indexManager.createIndex(indexName, property, isNodeIndex);
 }
 
-template <SupportedType P>
-WeakArc<Index> VersionController::createEdgePropertyIndex(std::string_view indexName,
-                                                          PropertyTypeID ptID) {
-    return _indexManager.createEdgeIndex<P>(indexName, ptID);
+WeakArc<Index> VersionController::loadPropertyIndex(std::string_view indexName,
+                                                    PropertyType property,
+                                                    bool isNodeIndex) {
+    return _indexManager.loadIndex(indexName, property, isNodeIndex);
 }
 
-namespace db {
-template WeakArc<Index> VersionController::createNodePropertyIndex<types::Int64>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createNodePropertyIndex<types::UInt64>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createNodePropertyIndex<types::Double>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createNodePropertyIndex<types::String>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createNodePropertyIndex<types::Bool>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createNodePropertyIndex<types::Embedding>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createNodePropertyIndex<types::List>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createNodePropertyIndex<types::DateTime>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createNodePropertyIndex<types::Duration>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createNodePropertyIndex<types::Map>(std::string_view indexName, PropertyTypeID ptID);
-
-template WeakArc<Index> VersionController::createEdgePropertyIndex<types::Int64>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createEdgePropertyIndex<types::UInt64>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createEdgePropertyIndex<types::Double>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createEdgePropertyIndex<types::String>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createEdgePropertyIndex<types::Bool>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createEdgePropertyIndex<types::Embedding>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createEdgePropertyIndex<types::List>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createEdgePropertyIndex<types::DateTime>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createEdgePropertyIndex<types::Duration>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> VersionController::createEdgePropertyIndex<types::Map>(std::string_view indexName, PropertyTypeID ptID);
+void VersionController::indexDataParts(CommitHistory& history) {
+    _indexManager.indexDataParts(history);
 }

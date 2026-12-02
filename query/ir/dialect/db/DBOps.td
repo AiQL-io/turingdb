@@ -166,12 +166,22 @@ def ScanNodesByPropertyValue : TuringOp<"scan_nodes_by_property_value", [Pure]> 
     carried, with the same superset semantics: a label absent from the schema
     likewise yields no rows.
 
+    With `prefix`, the op produces the nodes whose string property starts with
+    the literal, which must then be a !storage.string. It is what a
+    `WHERE n.name STARTS WITH 'Ac'` filter fuses into:
+
+      %c = db.scan_nodes_by_property_value("name", "Ac" : !storage.string) {prefix} : !db.column<!storage.node_id>
+
+    A part that a property index covers is read from its index segment, the
+    others by walking the column; that choice is made per part when the scan
+    runs and does not change the rows.
+
     Like db.scan_nodes it reads no column and takes no input, so it opens a
     dataflow rather than consuming one. Scanning the graph is a deterministic
     read, so the op is Pure.
   }];
 
-  let arguments = (ins StrAttr:$property, TypedAttrInterface:$value, OptionalAttr<LabelRefArrayAttr>:$labels);
+  let arguments = (ins StrAttr:$property, TypedAttrInterface:$value, OptionalAttr<LabelRefArrayAttr>:$labels, UnitAttr:$prefix);
   let results   = (outs ColumnNodeIDs:$result);
   let hasVerifier = 1;
 

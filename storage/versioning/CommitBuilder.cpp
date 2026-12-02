@@ -78,16 +78,10 @@ DataPartBuilder& CommitBuilder::newBuilder() {
     return *builder;
 }
 
-template <SupportedType P>
-WeakArc<Index> CommitBuilder::newNodePropertyIndex(std::string_view indexName,
-                                                   PropertyTypeID ptID) {
-    return _controller->createNodePropertyIndex<P>(indexName, ptID);
-}
-
-template <SupportedType P>
-WeakArc<Index> CommitBuilder::newEdgePropertyIndex(std::string_view indexName,
-                                                   PropertyTypeID ptID) {
-    return _controller->createEdgePropertyIndex<P>(indexName, ptID);
+WeakArc<Index> CommitBuilder::newPropertyIndex(std::string_view indexName,
+                                               PropertyType property,
+                                               bool isNodeIndex) {
+    return _controller->createPropertyIndex(indexName, property, isNodeIndex);
 }
 
 CommitResult<void> CommitBuilder::buildAllPending(JobSystem& jobsystem) {
@@ -112,6 +106,8 @@ CommitResult<void> CommitBuilder::buildAllPending(JobSystem& jobsystem) {
     historyBuilder.setCommitDatapartCount(_datapartCount);
 
     _builders.clear();
+
+    _controller->indexDataParts(_commitData->_history);
 
     return {};
 }
@@ -183,30 +179,13 @@ void CommitBuilder::flushWriteBuffer([[maybe_unused]] JobSystem& jobsystem) {
             historyBuilder.addValidIndex(index);
         }
 
-        const CommitJournal* ourJournal = history._journal.get();
-        auto& ourIndexes = history._validIndexes;
-        const auto& nodePropUpdates = ourJournal->nodePropertyWriteSet();
-        const auto& edgePropUpdates = ourJournal->edgePropertyWriteSet();
-
         const CommitWriteBuffer::DroppedIndexes& droppedIndexes = wb.droppedIndexes();
 
-        const auto invalidated = [&](const WeakArc<Index>& index) -> bool {
-            const bool isNode = index->isNodeIndex();
-            const PropertyTypeID indexedProp = index->property();
-            const WriteSet<PropertyTypeID>& propUpdates =
-                isNode ? nodePropUpdates : edgePropUpdates;
-            const bool propertyInvalidated = propUpdates.contains(indexedProp);
-
-            const auto findIt = std::ranges::find(droppedIndexes, index);
-            const auto dropped = findIt != end(droppedIndexes);
-
-            return propertyInvalidated | dropped;
+        const auto dropped = [&droppedIndexes](const WeakArc<Index>& index) {
+            return std::ranges::find(droppedIndexes, index) != droppedIndexes.end();
         };
 
-        // By default we carry over the previous commit's indexes. Remove any that have
-        // become invalidated due to the writes (SETs, CREATEs) of this commit, or dropped
-        // by a DROP INDEX command
-        std::erase_if(ourIndexes, invalidated);
+        std::erase_if(history._validIndexes, dropped);
     }
 
     wb.setFlushed();
@@ -271,28 +250,4 @@ void CommitBuilder::initializeMerge(const Commit* prevCommit) {
 
     // Create the write buffer for this commit
     _writeBuffer = std::make_unique<CommitWriteBuffer>(commitData().history().journal(), _view);
-}
-
-namespace db {
-template WeakArc<Index> CommitBuilder::newNodePropertyIndex<types::Int64>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newNodePropertyIndex<types::UInt64>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newNodePropertyIndex<types::Double>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newNodePropertyIndex<types::String>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newNodePropertyIndex<types::Bool>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newNodePropertyIndex<types::Embedding>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newNodePropertyIndex<types::List>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newNodePropertyIndex<types::DateTime>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newNodePropertyIndex<types::Duration>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newNodePropertyIndex<types::Map>(std::string_view indexName, PropertyTypeID ptID);
-
-template WeakArc<Index> CommitBuilder::newEdgePropertyIndex<types::Int64>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newEdgePropertyIndex<types::UInt64>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newEdgePropertyIndex<types::Double>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newEdgePropertyIndex<types::String>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newEdgePropertyIndex<types::Bool>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newEdgePropertyIndex<types::Embedding>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newEdgePropertyIndex<types::List>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newEdgePropertyIndex<types::DateTime>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newEdgePropertyIndex<types::Duration>(std::string_view indexName, PropertyTypeID ptID);
-template WeakArc<Index> CommitBuilder::newEdgePropertyIndex<types::Map>(std::string_view indexName, PropertyTypeID ptID);
 }

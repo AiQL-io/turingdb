@@ -974,6 +974,7 @@ bool collectNodeIDDisjunction(Value mask, Value scanColumn, llvm::SmallVectorImp
 struct PropertyEquality {
     GetNodeProperties _read;
     TypedAttr _value;
+    bool _prefix {false};
 };
 
 bool matchPropertyEquality(EqOp equality, PropertyEquality& match) {
@@ -1003,7 +1004,38 @@ bool matchPropertyEquality(EqOp equality, PropertyEquality& match) {
 
     match._read = read;
     match._value = literal;
+    match._prefix = false;
     return true;
+}
+
+// `n.p STARTS WITH 'lit'`: the property is the string tested and the literal its prefix,
+// so unlike an equality the two sides do not swap.
+bool matchPropertyPrefix(StartsWithOp startsWith, PropertyEquality& match) {
+    GetNodeProperties read = startsWith.getLhs().getDefiningOp<GetNodeProperties>();
+    ConstantOp constant = startsWith.getRhs().getDefiningOp<ConstantOp>();
+    if (!read || !constant) {
+        return false;
+    }
+
+    const StringAttr prefix = dyn_cast<StringAttr>(constant.getValue());
+    if (!prefix) {
+        return false;
+    }
+
+    match._read = read;
+    match._value = prefix;
+    match._prefix = true;
+    return true;
+}
+
+bool matchPropertyPredicate(Value conjunct, PropertyEquality& match) {
+    if (EqOp equality = conjunct.getDefiningOp<EqOp>()) {
+        return matchPropertyEquality(equality, match);
+    } else if (StartsWithOp startsWith = conjunct.getDefiningOp<StartsWithOp>()) {
+        return matchPropertyPrefix(startsWith, match);
+    }
+
+    return false;
 }
 
 // The unwind factor of a cross product whose elements reach nothing but one equality
@@ -5522,7 +5554,8 @@ Value buildNodeScan(const NodeScanPredicate& predicate, ArrayAttr labels, Locati
                                                                                  nodeColumnType,
                                                                                  predicate._property,
                                                                                  predicate._value,
-                                                                                 labels);
+                                                                                 labels,
+                                                                                 UnitAttr {});
         return scan.getResult();
     }
 
@@ -6962,11 +6995,15 @@ struct TrimUnreadColumns : public impl::TrimUnreadColumnsBase<TrimUnreadColumns>
 // over the fused rows, so the whole cone is cloned or dropped: it must read nothing but
 // the scanned column, and nothing outside it may read a part of it.
 struct PropertyValueScanChain {
+    FilterOp _filter {nullptr};
     ScanSource _source;
     MaskCone _cone;
     StringAttr _property;
     TypedAttr _value;
+    bool _prefix {false};
     llvm::SmallVector<Value> _residual;
+    FilterOp _lifted {nullptr};
+    MaskCone _liftedCone;
 };
 
 // The conjuncts of a mask, as an `and` tree spells them: the predicates that all have to
@@ -7003,11 +7040,102 @@ bool maskConeIsPrivateTo(const MaskCone& cone, FilterOp filter) {
     return true;
 }
 
-bool matchPropertyValueScanChain(FilterOp filter, PropertyValueScanChain& chain) {
+// The rows a scan by the equality walks: the matches where an index covers a part, every
+// row of the property where none does.
+size_t propertyScanRows(const ::db::GraphView& view, const PropertyEquality& equality) {
+    const ::db::PropertyTypeMap& propertyTypes = view.metadata().propTypes();
+    GetNodeProperties read = equality._read;
+    const llvm::StringRef name = read.getPropertyAttr().getValue();
+    const std::optional<::db::PropertyType> propertyType = propertyTypes.get(std::string_view {name.data(), name.size()});
+    if (!propertyType) {
+        return 0;
+    }
+
+    const ::db::CardinalityEstimation estimation {view};
+    const StringAttr stringValue = dyn_cast<StringAttr>(equality._value);
+    const bool lookedUp = stringValue && propertyType->_valueType == ::db::ValueType::String;
+
+    if (lookedUp) {
+        const llvm::StringRef value = stringValue.getValue();
+        const std::string_view literal {value.data(), value.size()};
+        return equality._prefix ? estimation.estimateNodePropertyPrefixScanRows(propertyType->_id, literal)
+                                : estimation.estimateNodePropertyScanRows(propertyType->_id, literal);
+    } else {
+        return estimation.estimateNodePropertyScanRows(propertyType->_id);
+    }
+}
+
+// A filter stacked right on @param rows, reading nothing but them, whose rows nothing else
+// reads: filters commute, so its predicate can move to the scan below the stack.
+FilterOp matchStackedFilter(Value rows, MaskCone& cone) {
+    FilterOp above {nullptr};
+    for (Operation* const user : rows.getUsers()) {
+        FilterOp filter = dyn_cast<FilterOp>(user);
+        const bool filtersTheRowsAlone = filter
+                                      && filter.getColumnsToFilter().size() == 1
+                                      && filter.getColumnsToFilter().front() == rows;
+        if (filtersTheRowsAlone) {
+            if (above && above != filter) {
+                return nullptr;
+            }
+            above = filter;
+        }
+    }
+
+    if (!above) {
+        return nullptr;
+    }
+
+    cone = collectMaskCone(above.getMask());
+    const bool readsTheRowsAlone = cone._inputs.size() == 1 && cone._inputs.front() == rows;
+    if (!readsTheRowsAlone || !maskConeIsPrivateTo(cone, above)) {
+        return nullptr;
+    }
+
+    llvm::SmallPtrSet<Operation*, 8> coneOps;
+    for (Operation* const coneOp : cone._ops) {
+        coneOps.insert(coneOp);
+    }
+
+    for (Operation* const user : rows.getUsers()) {
+        if (user != above.getOperation() && !coneOps.contains(user)) {
+            return nullptr;
+        }
+    }
+
+    return above;
+}
+
+// The scan column feeds nothing but the filter and its mask, so it can be replaced by a
+// fused scan that already drops the rows a filter higher in the stack would.
+bool scanFeedsTheFilterAlone(const PropertyValueScanChain& chain) {
+    llvm::SmallPtrSet<Operation*, 8> coneOps;
+    for (Operation* const coneOp : chain._cone._ops) {
+        coneOps.insert(coneOp);
+    }
+
+    FilterOp filter = chain._filter;
+    Value scanned = chain._source._column;
+    Operation* const filterOp = filter.getOperation();
+    for (Operation* const user : scanned.getUsers()) {
+        if (user != filterOp && !coneOps.contains(user)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Without a graph to ask, the first property equality or prefix test in the mask is fused.
+// With one, the test whose scan walks the fewest rows is, looked for in the filter's mask and
+// in the filters stacked on it, one per WHERE predicate: an indexed one is counted by its
+// matches.
+bool matchPropertyValueScanChain(FilterOp filter, PropertyValueScanChain& chain, const ::db::GraphView* view) {
     if (!matchSoleScanSource(filter, chain._source)) {
         return false;
     }
 
+    chain._filter = filter;
     chain._cone = collectMaskCone(filter.getMask());
 
     const MaskCone& cone = chain._cone;
@@ -7019,13 +7147,13 @@ bool matchPropertyValueScanChain(FilterOp filter, PropertyValueScanChain& chain)
     llvm::SmallVector<Value> conjuncts;
     collectConjuncts(filter.getMask(), conjuncts);
 
-    // The first property equality in the mask wins, not the most selective one: there are
-    // no column statistics to choose with, so `n.gender = 'M' AND n.ssn = '...'` fuses the
-    // unselective conjunct and leaves the selective one a residual filter.
+    std::optional<size_t> chosen;
+    PropertyEquality chosenEquality;
+    size_t chosenRows = std::numeric_limits<size_t>::max();
+
     for (size_t candidate = 0; candidate < conjuncts.size(); candidate++) {
-        EqOp equality = conjuncts[candidate].getDefiningOp<EqOp>();
         PropertyEquality property;
-        if (!equality || !matchPropertyEquality(equality, property)) {
+        if (!matchPropertyPredicate(conjuncts[candidate], property)) {
             continue;
         }
 
@@ -7033,27 +7161,69 @@ bool matchPropertyValueScanChain(FilterOp filter, PropertyValueScanChain& chain)
             continue;
         }
 
-        chain._property = property._read.getPropertyAttr();
-        chain._value = property._value;
-
-        for (size_t other = 0; other < conjuncts.size(); other++) {
-            if (other == candidate) {
-                continue;
-            }
-
-            // Only a conjunct the cone built can be rebuilt over the fused rows.
-            Operation* const conjunctDef = conjuncts[other].getDefiningOp();
-            if (!conjunctDef || !isMaskComputeOp(conjunctDef)) {
-                return false;
-            }
-
-            chain._residual.push_back(conjuncts[other]);
+        if (!view) {
+            chosen = candidate;
+            chosenEquality = property;
+            break;
         }
 
+        const size_t rows = propertyScanRows(*view, property);
+        if (rows < chosenRows) {
+            chosen = candidate;
+            chosenEquality = property;
+            chosenRows = rows;
+        }
+    }
+
+    if (view && scanFeedsTheFilterAlone(chain)) {
+        Value rows = filter.getResult(0);
+        MaskCone aboveCone;
+        while (FilterOp above = matchStackedFilter(rows, aboveCone)) {
+            PropertyEquality property;
+            const bool predicateOnRows = matchPropertyPredicate(above.getMask(), property)
+                                      && property._read.getInputNodes() == rows;
+
+            if (predicateOnRows) {
+                const size_t estimated = propertyScanRows(*view, property);
+                if (estimated < chosenRows) {
+                    chain._lifted = above;
+                    chain._liftedCone = aboveCone;
+                    chosenEquality = property;
+                    chosenRows = estimated;
+                }
+            }
+
+            rows = above.getResult(0);
+        }
+    }
+
+    if (!chosen && !chain._lifted) {
+        return false;
+    }
+
+    chain._property = chosenEquality._read.getPropertyAttr();
+    chain._value = chosenEquality._value;
+    chain._prefix = chosenEquality._prefix;
+
+    if (chain._lifted) {
         return true;
     }
 
-    return false;
+    for (size_t other = 0; other < conjuncts.size(); other++) {
+        if (other == *chosen) {
+            continue;
+        }
+
+        // Only a conjunct the cone built can be rebuilt over the fused rows.
+        Operation* const conjunctDef = conjuncts[other].getDefiningOp();
+        if (!conjunctDef || !isMaskComputeOp(conjunctDef)) {
+            return false;
+        }
+
+        chain._residual.push_back(conjuncts[other]);
+    }
+
+    return true;
 }
 
 bool isUntypedNullMask(Value mask) {
@@ -7103,43 +7273,90 @@ Value cloneResidualMask(llvm::ArrayRef<Value> residual,
     return mask;
 }
 
-void fuseScanByPropertyValue(FilterOp filter, const PropertyValueScanChain& chain, mlir::OpBuilder& builder) {
+void eraseConeIfUnused(const MaskCone& cone, mlir::RewriterBase& rewriter) {
+    for (Operation* const coneOp : llvm::reverse(cone._ops)) {
+        if (coneOp->use_empty()) {
+            rewriter.eraseOp(coneOp);
+        }
+    }
+}
+
+void fuseScanByPropertyValue(const PropertyValueScanChain& chain, mlir::RewriterBase& rewriter) {
+    FilterOp filter = chain._filter;
     const mlir::Location loc = filter.getLoc();
     const Type nodeColumnType = chain._source._column.getType();
+    Operation* const source = chain._source._op;
 
-    builder.setInsertionPoint(filter);
-    ScanNodesByPropertyValue scan = builder.create<ScanNodesByPropertyValue>(loc,
-                                                                             nodeColumnType,
-                                                                             chain._property,
-                                                                             chain._value,
-                                                                             chain._source._labels);
+    if (chain._lifted) {
+        rewriter.setInsertionPointAfter(source);
+    } else {
+        rewriter.setInsertionPoint(filter);
+    }
 
+    const UnitAttr prefix = chain._prefix ? rewriter.getUnitAttr() : UnitAttr {};
+    ScanNodesByPropertyValue scan = rewriter.create<ScanNodesByPropertyValue>(loc,
+                                                                              nodeColumnType,
+                                                                              chain._property,
+                                                                              chain._value,
+                                                                              chain._source._labels,
+                                                                              prefix);
     Value fused = scan.getResult();
+
+    if (FilterOp lifted = chain._lifted) {
+        Value scanned = chain._source._column;
+        scanned.replaceAllUsesWith(fused);
+
+        lifted.getResult(0).replaceAllUsesWith(lifted.getColumnsToFilter().front());
+        rewriter.eraseOp(lifted);
+        eraseConeIfUnused(chain._liftedCone, rewriter);
+        rewriter.eraseOp(source);
+        return;
+    }
+
     if (!chain._residual.empty()) {
         const Value mask = cloneResidualMask(chain._residual,
                                              chain._source._column,
                                              fused,
                                              filter.getMask().getType(),
                                              loc,
-                                             builder);
+                                             rewriter);
 
         const llvm::SmallVector<Type> resultTypes {nodeColumnType};
         const llvm::SmallVector<Value> columns {fused};
-        FilterOp residualFilter = builder.create<FilterOp>(loc, resultTypes, mask, columns);
+        FilterOp residualFilter = rewriter.create<FilterOp>(loc, resultTypes, mask, columns);
         fused = residualFilter.getResult(0);
     }
 
-    replaceFilterWithSource(filter, fused, chain._source._op, chain._cone);
+    for (Value filtered : filter.getFilteredColumns()) {
+        filtered.replaceAllUsesWith(fused);
+    }
+    rewriter.eraseOp(filter);
+    eraseConeIfUnused(chain._cone, rewriter);
+
+    if (source->use_empty()) {
+        rewriter.eraseOp(source);
+    }
 }
 
 struct FuseScanByPropertyValue : public impl::FuseScanByPropertyValueBase<FuseScanByPropertyValue> {
-    void runOnOperation() override {
-        mlir::OpBuilder builder(&getContext());
-        runFilterPass<PropertyValueScanChain>(getOperation(),
-                                              matchPropertyValueScanChain,
-                                              fuseScanByPropertyValue,
-                                              builder);
+    FuseScanByPropertyValue() {}
+
+    FuseScanByPropertyValue(const DBPassContext* context)
+        : _context(context)
+    {
     }
+
+    void runOnOperation() override {
+        const ::db::GraphView* view = _context->_view;
+        const auto matchChain = [view](FilterOp filter, PropertyValueScanChain& chain) {
+            return matchPropertyValueScanChain(filter, chain, view);
+        };
+
+        runFilterWorklist<PropertyValueScanChain>(getOperation(), matchChain, fuseScanByPropertyValue);
+    }
+
+private:
+    const DBPassContext* _context {&defaultPassContext};
 };
 
 // The ops whose results hold the rows of their operands selected, reordered or repeated as
@@ -9551,6 +9768,10 @@ std::unique_ptr<Pass> createFuseHashJoin(const DBPassContext* context) {
 
 std::unique_ptr<Pass> createCountFromMetadata(const DBPassContext* context) {
     return std::make_unique<CountFromMetadata>(context);
+}
+
+std::unique_ptr<Pass> createFuseScanByPropertyValue(const DBPassContext* context) {
+    return std::make_unique<FuseScanByPropertyValue>(context);
 }
 
 }

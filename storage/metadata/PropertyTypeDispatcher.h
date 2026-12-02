@@ -36,10 +36,11 @@ struct PropertyTypeDispatcher {
             case ValueType::Map:
                 return executor.template operator()<types::Map>();
             case ValueType::_SIZE:
-            case ValueType::Invalid: {
-                throw TuringException("Unsupported property type");
-            }
+            case ValueType::Invalid:
+            break;
         }
+
+        throw TuringException("Unsupported property type");
     }
 };
 

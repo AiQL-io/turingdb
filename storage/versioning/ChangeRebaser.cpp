@@ -107,13 +107,12 @@ void ChangeRebaser::rebaseCommitBuilder(CommitBuilder& commitBuilder,
 
     CommitWriteBuffer& wb = commitBuilder.writeBuffer();
     const CommitWriteBuffer::DroppedIndexes& dropped = wb.droppedIndexes();
-    historyRebaser.addValidIndexes(*_currentHeadHistory, commitsSinceBranch, dropped);
+    historyRebaser.addValidIndexes(*_currentHeadHistory, dropped);
 
     // If we have not yet flushed, we must rebase the write buffer prior to it being flushed
     if (!wb.isFlushed()) {
         CommitWriteBufferRebaser wbRb(&_entityIDRebaser, wb);
         wbRb.rebase();
-        wbRb.rebaseIndexes(commitsSinceBranch);
     }
 
     _currentHeadCommitData = &commitBuilder.commitData();

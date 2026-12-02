@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 #include "views/GraphView.h"
 #include "metadata/LabelSet.h"
 
@@ -30,6 +32,16 @@ public:
     // nodes matching it, deleted ones included.
     size_t estimateOutEdgeCount(const LabelSet& labelset) const;
     size_t estimateInEdgeCount(const LabelSet& labelset) const;
+
+    // The rows a scan of the nodes' string property walks to find the value: the matches
+    // in the parts an index covers, and every row of the property in the others.
+    size_t estimateNodePropertyScanRows(PropertyTypeID property, std::string_view value) const;
+
+    // The same for the values starting with the prefix.
+    size_t estimateNodePropertyPrefixScanRows(PropertyTypeID property, std::string_view prefix) const;
+
+    // The rows a scan of the nodes' property walks when the value cannot be looked up.
+    size_t estimateNodePropertyScanRows(PropertyTypeID property) const;
 
     // Returns true when cartesian product + filter is likely cheaper
     // than value hash join, either because the product is small or

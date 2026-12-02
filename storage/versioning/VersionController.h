@@ -99,13 +99,15 @@ public:
 
     DataPartMap& getPartMap() { return _partMap; }
 
-    template <SupportedType P>
-    [[nodiscard]] WeakArc<Index> createNodePropertyIndex(std::string_view indexName,
-                                                         PropertyTypeID ptID);
+    [[nodiscard]] WeakArc<Index> createPropertyIndex(std::string_view indexName,
+                                                     PropertyType property,
+                                                     bool isNodeIndex);
 
-    template <SupportedType P>
-    [[nodiscard]] WeakArc<Index> createEdgePropertyIndex(std::string_view indexName,
-                                                         PropertyTypeID ptID);
+    [[nodiscard]] WeakArc<Index> loadPropertyIndex(std::string_view indexName,
+                                                   PropertyType property,
+                                                   bool isNodeIndex);
+
+    void indexDataParts(CommitHistory& history);
 
 private:
     friend GraphLoader;

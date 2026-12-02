@@ -186,6 +186,7 @@ private:
         // attribute storage; resolved against the schema when the loop is translated.
         llvm::StringRef _property;
         mlir::TypedAttr _propertyValue;
+        bool _propertyPrefix {false};
 
         // The literal list an UnwindConst iterator emits; a null (empty) ListView
         // for the other kinds. Materialized by materializeListView into the

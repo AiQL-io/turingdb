@@ -1,6 +1,21 @@
-# Open Questions
-- How do we define the interface of a generic index?
-- How/when do we decide whether to consult an index or a normal `GetPropertiesIterator`? plan time? execution time?
+# As built
+
+- `CREATE INDEX name FOR (n) ON n.p` declares an `Index`: a property of the nodes or of
+  the edges, of type Int64, UInt64, Double, String or Bool. Commits carry the
+  declarations forward, and dump them in each commit's `indexes` file.
+- The values live in one `PropertyIndexSegment` per declared index and data part: the
+  part's rows of the property, sorted by value. One binary search answers an equality,
+  and a second one a string prefix.
+- `IndexManager::indexDataParts` gives every part of a commit's history the segments of
+  every index it declares, and drops the ones whose part or index is gone. It runs when a
+  commit's parts are built (COMMIT, submit, compaction) and when a commit is loaded, so
+  segments are rebuilt on load rather than dumped. Commits share segments as they share
+  parts. A write never drops an index.
+- The fusion pass picks which equality or `STARTS WITH` of a WHERE leads the scan: the
+  one whose scan walks the fewest rows, counting an indexed part by its matches. At run
+  time the scan reads each part from its segment when it has one, and walks the column
+  otherwise. Newer parts that override a value, deletes, and the change's own writes are
+  handled as for a column scan.
 
 # Indexes
 

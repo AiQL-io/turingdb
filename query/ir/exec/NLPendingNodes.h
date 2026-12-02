@@ -3,6 +3,8 @@
 #include <stddef.h>
 
 #include <optional>
+#include <string>
+#include <string_view>
 
 #include "columns/ColumnIDs.h"
 #include "metadata/LabelSetHandle.h"
@@ -30,6 +32,9 @@ public:
     void setLabelSet(const LabelSet& labelset);
     void setProperty(PropertyTypeID propertyType, const CommitWriteBuffer::SupportedTypeVariant& value);
 
+    // The string property a node must hold a value starting with, in place of a value.
+    void setPropertyPrefix(PropertyTypeID propertyType, std::string_view prefix);
+
     bool isValid() const { return _node < _pendingNodeCount; }
 
     void fill(size_t maxCount);
@@ -51,6 +56,7 @@ private:
     LabelSetHandle _labelset;
     PropertyTypeID _propertyType;
     std::optional<CommitWriteBuffer::SupportedTypeVariant> _value;
+    std::optional<std::string> _prefix;
 
     bool matches(const CommitWriteBuffer::PendingNode& node) const;
 };

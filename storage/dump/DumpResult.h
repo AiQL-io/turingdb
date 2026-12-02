@@ -37,6 +37,7 @@ enum class DumpErrorType : uint8_t {
     CANNOT_OPEN_PROPERTY_TYPES,
     CANNOT_OPEN_JOURNAL,
     CANNOT_OPEN_TOMBSTONES,
+    CANNOT_OPEN_INDEXES,
 
     CANNOT_OPEN_COMMIT_METADATA,
 
@@ -65,6 +66,7 @@ enum class DumpErrorType : uint8_t {
     COULD_NOT_WRITE_GRAPH_INFO,
     COULD_NOT_WRITE_COMMIT_LOG,
     COULD_NOT_WRITE_COMMIT_METADATA,
+    COULD_NOT_WRITE_INDEXES,
     COULD_NOT_WRITE_DATAPART_INFO,
     COULD_NOT_WRITE_PROP_TYPES,
     COULD_NOT_WRITE_LABELS,
@@ -92,6 +94,7 @@ enum class DumpErrorType : uint8_t {
     COULD_NOT_READ_STR_PROP_INDEXER,
     COULD_NOT_READ_JOURNAL,
     COULD_NOT_READ_TOMBSTONES,
+    COULD_NOT_READ_INDEXES,
 
     COULD_NOT_READ_VECTOR,
 
@@ -129,6 +132,7 @@ using DumpErrorTypeDescription = EnumToString<DumpErrorType>::Create<
     EnumStringPair<DumpErrorType::CANNOT_OPEN_PROPERTY_TYPES, "Cannot open graph property types">,
     EnumStringPair<DumpErrorType::CANNOT_OPEN_JOURNAL, "Cannot open commit journal">,
     EnumStringPair<DumpErrorType::CANNOT_OPEN_TOMBSTONES, "Cannot open commit tombstones">,
+    EnumStringPair<DumpErrorType::CANNOT_OPEN_INDEXES, "Cannot open commit indexes">,
     EnumStringPair<DumpErrorType::CANNOT_OPEN_COMMIT_METADATA, "Cannot open commit metadata">,
     EnumStringPair<DumpErrorType::CANNOT_LIST_COMMITS, "Cannot list commits">,
     EnumStringPair<DumpErrorType::CANNOT_LIST_COMMIT_FILES, "Cannot list commit files">,
@@ -149,6 +153,7 @@ using DumpErrorTypeDescription = EnumToString<DumpErrorType>::Create<
     EnumStringPair<DumpErrorType::COULD_NOT_WRITE_GRAPH_INFO, "Could not write graph info">,
     EnumStringPair<DumpErrorType::COULD_NOT_WRITE_COMMIT_LOG, "Could not write commit log">,
     EnumStringPair<DumpErrorType::COULD_NOT_WRITE_COMMIT_METADATA, "Could not write commit metadata">,
+    EnumStringPair<DumpErrorType::COULD_NOT_WRITE_INDEXES, "Could not write commit indexes">,
     EnumStringPair<DumpErrorType::COULD_NOT_WRITE_DATAPART_INFO, "Could not write datapart info">,
     EnumStringPair<DumpErrorType::COULD_NOT_WRITE_PROP_TYPES, "Could not write property types">,
     EnumStringPair<DumpErrorType::COULD_NOT_WRITE_LABELS, "Could not write labels">,
@@ -175,6 +180,7 @@ using DumpErrorTypeDescription = EnumToString<DumpErrorType>::Create<
     EnumStringPair<DumpErrorType::COULD_NOT_READ_STR_PROP_INDEXER, "Could not read entity string property indexer">,
     EnumStringPair<DumpErrorType::COULD_NOT_READ_JOURNAL, "Could not read commit journal">,
     EnumStringPair<DumpErrorType::COULD_NOT_READ_TOMBSTONES, "Could not read commit tombstones">,
+    EnumStringPair<DumpErrorType::COULD_NOT_READ_INDEXES, "Could not read commit indexes">,
     EnumStringPair<DumpErrorType::COULD_NOT_READ_VECTOR, "Could not read vector">,
     EnumStringPair<DumpErrorType::COMMIT_HASH_NOT_FOUND, "Commit hash not found">,
     EnumStringPair<DumpErrorType::CANNOT_COPY_COMMIT, "Cannot copy commit directory">,

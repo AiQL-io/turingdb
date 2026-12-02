@@ -27,7 +27,6 @@ public:
     void removeCreatedDataParts();
 
     void addValidIndexes(const CommitHistory& prevHistory,
-                         Commit::CommitSpan commitsSinceBranch,
                          const CommitWriteBuffer::DroppedIndexes& droppedIndexes);
 
 private:

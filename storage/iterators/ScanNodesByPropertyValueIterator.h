@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdint.h>
+#include <span>
 #include <vector>
 
 #include "Iterator.h"
@@ -11,11 +13,17 @@
 #include "metadata/LabelSetHandle.h"
 #include "metadata/PropertyType.h"
 #include "metadata/SupportedType.h"
+#include "PropertyValueMatch.h"
 
 namespace db {
 
+class DataPart;
+
 template <SupportedType T>
 class TypedPropertyContainer;
+
+template <SupportedType T>
+class TypedPropertyIndexSegment;
 
 template <SupportedType T>
 class ScanNodesByPropertyValueChunkWriter : public Iterator {
@@ -28,6 +36,11 @@ public:
                                         PropertyTypeID propTypeID,
                                         const Primitive& value,
                                         const LabelSetHandle& labelset);
+    ScanNodesByPropertyValueChunkWriter(const GraphView& view,
+                                        PropertyTypeID propTypeID,
+                                        const Primitive& value,
+                                        const LabelSetHandle& labelset,
+                                        PropertyValueMatch match);
     ~ScanNodesByPropertyValueChunkWriter() override;
 
     void next() override;
@@ -50,6 +63,7 @@ private:
 
     PropertyTypeID _propTypeID;
     Primitive _value {};
+    PropertyValueMatch _match {PropertyValueMatch::Equal};
     LabelSetHandle _labelset;
     const TypedPropertyContainer<T>* _container {nullptr};
     std::vector<PartContainer> _partContainers;
@@ -64,10 +78,22 @@ private:
     bool _denseIDs {false};
     ColumnNodeIDs* _nodeIDs {nullptr};
 
+    // A part an index covers is read from its segment: the matching nodes are looked up
+    // there instead of comparing every row of the column.
+    const TypedPropertyIndexSegment<T>* _segment {nullptr};
+    std::vector<NodeID> _indexedHits;
+    std::vector<uint32_t> _sortedRows;
+    std::vector<PropertyRange> _labelsetRanges;
+    bool _indexedSliceTaken {false};
+
     TombstoneFilter _filter;
 
     void collectPartContainers();
     bool startPart();
+    std::span<const uint32_t> matchingRows();
+    bool collectIndexedHits(const DataPart& part);
+    void collectLabelsetRanges(const DataPart& part);
+    size_t fillFromIndexedHits(size_t rows, NodeID* hits);
     void collectNewerContainers(size_t partIndex);
     bool nextSliceInPart();
     void seekSliceAcrossParts();

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "columns/ColumnIDs.h"
+#include "iterators/PropertyValueMatch.h"
 #include "iterators/ScanNodesByPropertyValueIterator.h"
 #include "metadata/LabelSetHandle.h"
 #include "metadata/PropertyType.h"
@@ -31,7 +32,8 @@ public:
                         ColumnNodeIDs* nodeIDs,
                         PropertyTypeID propertyType,
                         const Primitive& value,
-                        const LabelSetHandle& labelset);
+                        const LabelSetHandle& labelset,
+                        PropertyValueMatch match);
     ~NLPropertyValueScan();
 
     bool isValid() const;
